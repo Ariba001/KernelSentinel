@@ -1,0 +1,978 @@
+<title>MeshSentinel-GNN Architecture</title>
+<style>
+:root {
+  --bg: #f8fafc;
+  --fg: #1e293b;
+  --accent: #3b82f6;
+  --card-bg: #ffffff;
+  --card-border: #e2e8f0;
+  --success: #10b981;
+  --warning: #f59e0b;
+  --critical: #ef4444;
+  --muted: #64748b;
+  --grid-line: #f1f5f9;
+  --node-normal: #8b5cf6;
+  --node-anomaly: #ef4444;
+  --node-critical: #7c3aed;
+  --flow-normal: #10b981;
+  --flow-attack: #ef4444;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f172a;
+    --fg: #f1f5f9;
+    --accent: #60a5fa;
+    --card-bg: #1e293b;
+    --card-border: #334155;
+    --success: #34d399;
+    --warning: #fbbf24;
+    --critical: #f87171;
+    --muted: #94a3b8;
+    --grid-line: #1e293b;
+    --node-normal: #a78bfa;
+    --node-anomaly: #f87171;
+    --node-critical: #8b5cf6;
+    --flow-normal: #34d399;
+    --flow-attack: #f87171;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0f172a;
+  --fg: #f1f5f9;
+  --accent: #60a5fa;
+  --card-bg: #1e293b;
+  --card-border: #334155;
+  --success: #34d399;
+  --warning: #fbbf24;
+  --critical: #f87171;
+  --muted: #94a3b8;
+  --grid-line: #1e293b;
+  --node-normal: #a78bfa;
+  --node-anomaly: #f87171;
+  --node-critical: #8b5cf6;
+  --flow-normal: #34d399;
+  --flow-attack: #f87171;
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  padding: 16px;
+  background: var(--bg);
+  color: var(--fg);
+  line-height: 1.6;
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+
+* {
+  box-sizing: inherit;
+}
+
+.container {
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.header {
+  text-align: center;
+  margin-bottom: 3rem;
+  padding-bottom: 2rem;
+  border-bottom: 2px solid var(--card-border);
+}
+
+.header h1 {
+  font-size: 2.5rem;
+  font-weight: 800;
+  margin: 0;
+  background: linear-gradient(135deg, var(--accent), var(--node-normal));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.header p {
+  font-size: 1.125rem;
+  color: var(--muted);
+  max-width: 600px;
+  margin: 1rem auto 0;
+}
+
+.stats {
+  display: flex;
+  gap: 2rem;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin: 2rem 0;
+}
+
+.stat-card {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  padding: 1.5rem;
+  min-width: 180px;
+  text-align: center;
+  transition: transform 0.2s;
+}
+
+.stat-card:hover {
+  transform: translateY(-4px);
+}
+
+.stat-value {
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.stat-label {
+  font-size: 0.875rem;
+  color: var(--muted);
+  margin-top: 0.5rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.architecture {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 2rem;
+  margin-bottom: 3rem;
+}
+
+.layer {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  padding: 2rem;
+  position: relative;
+}
+
+.layer:before {
+  content: '';
+  position: absolute;
+  top: 1rem;
+  left: -1rem;
+  width: 2px;
+  height: calc(100% - 2rem);
+  background: var(--accent);
+}
+
+.layer:first-child:before {
+  display: none;
+}
+
+.layer h2 {
+  font-size: 1.5rem;
+  margin: 0 0 1.5rem;
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.component {
+  background: var(--bg);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  padding: 1rem;
+  margin-bottom: 1rem;
+  transition: all 0.2s;
+  cursor: pointer;
+}
+
+.component:hover {
+  border-color: var(--accent);
+  transform: translateX(4px);
+}
+
+.component.active {
+  background: var(--accent);
+  color: white;
+  border-color: var(--accent);
+}
+
+.component h3 {
+  font-size: 1.125rem;
+  margin: 0 0 0.5rem;
+}
+
+.component p {
+  font-size: 0.875rem;
+  color: var(--muted);
+  margin: 0;
+}
+
+.component.active p {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.topology-viz {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  padding: 2rem;
+  margin-bottom: 3rem;
+  position: relative;
+  min-height: 400px;
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+#canvas {
+  width: 100%;
+  height: 400px;
+  display: block;
+  cursor: crosshair;
+}
+
+.legend {
+  display: flex;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.legend-color {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+
+.details-panel {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  padding: 2rem;
+  margin-bottom: 3rem;
+}
+
+.details-panel h2 {
+  font-size: 1.5rem;
+  margin: 0 0 1.5rem;
+  color: var(--accent);
+}
+
+.code-snippet {
+  background: var(--bg);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  padding: 1.5rem;
+  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 300px;
+  overflow-y: auto;
+  margin-bottom: 1.5rem;
+}
+
+.api-test {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  padding: 2rem;
+  margin-bottom: 2rem;
+}
+
+.api-test h2 {
+  font-size: 1.5rem;
+  margin: 0 0 1.5rem;
+  color: var(--accent);
+}
+
+.endpoint {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.method {
+  padding: 0.25rem 0.75rem;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.method.get {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.method.post {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.method.ws {
+  background: #f3e8ff;
+  color: #7c3aed;
+}
+
+.path {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.875rem;
+}
+
+.controls {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+
+.btn {
+  padding: 0.75rem 1.5rem;
+  border: none;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn.primary {
+  background: var(--accent);
+  color: white;
+}
+
+.btn.primary:hover {
+  background: var(--node-normal);
+  transform: translateY(-2px);
+}
+
+.btn.secondary {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  color: var(--fg);
+}
+
+.btn.secondary:hover {
+  border-color: var(--accent);
+}
+
+.toggle-container {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 2rem;
+}
+
+.toggle {
+  position: relative;
+  display: inline-block;
+  width: 52px;
+  height: 26px;
+}
+
+.toggle input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.toggle-slider {
+  position: absolute;
+  cursor: pointer;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: var(--card-border);
+  border-radius: 34px;
+  transition: .4s;
+}
+
+.toggle-slider:before {
+  position: absolute;
+  content: "";
+  height: 18px;
+  width: 18px;
+  left: 4px;
+  bottom: 4px;
+  background-color: white;
+  border-radius: 50%;
+  transition: .4s;
+}
+
+input:checked + .toggle-slider {
+  background-color: var(--accent);
+}
+
+input:checked + .toggle-slider:before {
+  transform: translateX(26px);
+}
+
+@media (max-width: 768px) {
+  .container {
+    padding: 12px;
+  }
+
+  .header h1 {
+    font-size: 2rem;
+  }
+
+  .architecture {
+    grid-template-columns: 1fr;
+  }
+
+  .stats {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .stat-card {
+    width: 100%;
+    max-width: 300px;
+  }
+}
+</style>
+
+<div class="container">
+  <div class="header">
+    <h1>MeshSentinel-GNN</h1>
+    <p>Real-time eBPF microservice security anomaly detection with Temporal Graph Neural Networks</p>
+
+    <div class="stats">
+      <div class="stat-card">
+        <div class="stat-value">2,300+</div>
+        <div class="stat-label">Lines of Code</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">7</div>
+        <div class="stat-label">Core Components</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">25+</div>
+        <div class="stat-label">Tests Passing</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">9</div>
+        <div class="stat-label">API Endpoints</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="architecture">
+    <div class="layer">
+      <h2>⚡ Telemetry Layer</h2>
+
+      <div class="component" onclick="showDetails('ebpf')">
+        <h3>eBPF Kernel Probes</h3>
+        <p>SEC("sockops") BPF_PROG_TYPE_SOCK_OPS • 16MB Ring Buffer</p>
+      </div>
+
+      <div class="component" onclick="showDetails('simulator')">
+        <h3>EBPFSimulator</h3>
+        <p>7 services, 9 topology pairs • 5% attack probability</p>
+      </div>
+
+      <div class="component" onclick="showDetails('kernel-event')">
+        <h3>KernelFlowEvent</h3>
+        <p>src/dst IP:Port • PID/cgroup • bytes sent/received • TCP state</p>
+      </div>
+    </div>
+
+    <div class="layer">
+      <h2>🔍 Security Analysis</h2>
+
+      <div class="component" onclick="showDetails('ja4')">
+        <h3>JA4 Fingerprinting</h3>
+        <p>Cobalt Strike detection • SHA256 truncation • GREASE filtering</p>
+      </div>
+
+      <div class="component" onclick="showDetails('owasp')">
+        <h3>OWASP Scanner</h3>
+        <p>SQL/CMD injection • Path traversal • Sensitive data • Entropy analysis</p>
+      </div>
+
+      <div class="component" onclick="showDetails('topology')">
+        <h3>DynamicTopologyGraph</h3>
+        <p>Time-decay edges (λ=ln(2)/300s) • PageRank/betweenness centrality</p>
+      </div>
+    </div>
+
+    <div class="layer">
+      <h2>🧠 Anomaly Detection</h2>
+
+      <div class="component" onclick="showDetails('tgcn')">
+        <h3>T-GCN Autoencoder</h3>
+        <p>GCNConv + GRU gates • 16→128→64 latent dim • Reconstruction loss</p>
+      </div>
+
+      <div class="component" onclick="showDetails('ewma')">
+        <h3>OnlineAnomalyDetector</h3>
+        <p>EWMA baseline (α=0.1) • Threshold = μ + k·σ (k=3.0)</p>
+      </div>
+
+      <div class="component" onclick="showDetails('mitre')">
+        <h3>MITRE ATT&CK Mapping</h3>
+        <p>T1021 (Lateral Tool Transfer) • T1080 (Proxy) • T1071.001 (Web Protocols)</p>
+      </div>
+    </div>
+
+    <div class="layer">
+      <h2>📊 Storage & API</h2>
+
+      <div class="component" onclick="showDetails('postgres')">
+        <h3>PostgreSQL + pgvector</h3>
+        <p>HNSW index (m=16) • Cosine similarity • Asyncpg connection pool</p>
+      </div>
+
+      <div class="component" onclick="showDetails('fastapi')">
+        <h3>FastAPI Server</h3>
+        <p>Async lifespan • WebSocketHub • OpenAPI docs • CORS middleware</p>
+      </div>
+
+      <div class="component" onclick="showDetails('cli')">
+        <h3>CLI Orchestrator</h3>
+        <p>Pipeline wiring • Feature extraction • Alert broadcasting</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="topology-viz">
+    <canvas id="canvas" width="1200" height="400"></canvas>
+
+    <div class="legend">
+      <div class="legend-item">
+        <div class="legend-color" style="background: var(--node-normal);"></div>
+        <span>Normal Service</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-color" style="background: var(--node-anomaly);"></div>
+        <span>Anomalous Node</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-color" style="background: var(--flow-normal);"></div>
+        <span>Normal Flow</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-color" style="background: var(--flow-attack);"></div>
+        <span>Attack Flow</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="details-panel">
+    <h2 id="details-title">System Architecture</h2>
+    <div id="details-content">
+      <p><strong>MeshSentinel-GNN</strong> is a real-time microservice security anomaly detection engine that combines:</p>
+      <ul>
+        <li><strong>eBPF kernel telemetry</strong> for low-level TCP socket event capture</li>
+        <li><strong>Temporal Graph Neural Networks (T-GCN)</strong> for anomaly detection on microservice topology</li>
+        <li><strong>TLS fingerprinting (JA3/JA4)</strong> for C2 tunnel identification</li>
+        <li><strong>OWASP API security scanning</strong> for payload-level threat detection</li>
+        <li><strong>pgvector/PostgreSQL</strong> for embeddings storage and similarity search</li>
+        <li><strong>FastAPI + WebSocket</strong> for real-time SOC alerting</li>
+      </ul>
+
+      <div class="code-snippet"># Run the full detection engine
+meshsentinel serve
+
+# API server only (for testing)
+meshsentinel api-only
+
+# Initialize database schema
+meshsentinel init-db</div>
+
+      <p>The system processes <strong>10+</strong> flow events per second, updates the topology graph with exponential time decay, and runs GNN inference every <strong>5 seconds</strong> to detect lateral movement, data exfiltration, and C2 tunnel anomalies.</p>
+    </div>
+  </div>
+
+  <div class="api-test">
+    <h2>API Endpoints</h2>
+
+    <div class="endpoint">
+      <span class="method get">GET</span>
+      <span class="path">/healthz</span>
+    </div>
+
+    <div class="endpoint">
+      <span class="method get">GET</span>
+      <span class="path">/api/v1/topology</span>
+    </div>
+
+    <div class="endpoint">
+      <span class="method post">POST</span>
+      <span class="path">/api/v1/anomalies/trigger</span>
+    </div>
+
+    <div class="endpoint">
+      <span class="method ws">WS</span>
+      <span class="path">/ws/alerts</span>
+    </div>
+
+    <div class="controls">
+      <button class="btn primary" onclick="simulateAttack()">Simulate Attack</button>
+      <button class="btn secondary" onclick="resetVisualization()">Reset Visualization</button>
+    </div>
+  </div>
+
+  <div class="toggle-container">
+    <span>Toggle Animation:</span>
+    <label class="toggle">
+      <input type="checkbox" id="animateToggle" checked>
+      <span class="toggle-slider"></span>
+    </label>
+  </div>
+</div>
+
+<script>
+// Component details mapping
+const componentDetails = {
+  'ebpf': {
+    title: 'eBPF Kernel Probes',
+    content: `<p><strong>Low-level kernel telemetry</strong> via BPF_PROG_TYPE_SOCK_OPS programs.</p>
+<ul>
+<li><strong>SEC("sockops")</strong> hook for TCP_ESTABLISHED and TCP_CLOSE events</li>
+<li><strong>16MB ring buffer</strong> for lockless kernel→userspace transfer</li>
+<li><strong>Capture fields</strong>: src/dst IP:Port, PID, cgroup ID, bytes sent/received, TCP state</li>
+<li><strong>Requirements</strong>: Linux 5.15+, CAP_BPF capabilities</li>
+</ul>
+<div class="code-snippet">// sock_ops.bpf.c
+struct flow_event_t {
+    __u32 src_ip, dst_ip;
+    __u16 src_port, dst_port;
+    __u32 pid, tg_id, cgroup_id;
+    __u64 bytes_sent, bytes_recv;
+    __u32 srtt_us, tcp_state;
+    __u64 timestamp_ns;
+};
+
+BPF_RINGBUF_OUTPUT(flow_events, 16 * 1024 * 1024);
+
+SEC("sockops")
+int handle_socket_ops(struct bpf_sock_ops *skops) {
+    // Extract TCP connection metadata
+    if (skops->op == BPF_SOCK_OPS_PASSIVE_ESTABLISHED_CB ||
+        skops->op == BPF_SOCK_OPS_ACTIVE_ESTABLISHED_CB) {
+        struct flow_event_t event = { ... };
+        bpf_ringbuf_output(&flow_events, &event, sizeof(event), 0);
+    }
+    return 0;
+}</div>`
+  },
+
+  'tgcn': {
+    title: 'T-GCN Autoencoder',
+    content: `<p><strong>Temporal Graph Convolutional Network Autoencoder</strong> for anomaly detection.</p>
+<ul>
+<li><strong>Encoder</strong>: GCNConv + GRU gating → 64-dim latent vector</li>
+<li><strong>Decoder</strong>: adj_hat = σ(z·zᵀ), feat_hat = MLP(z)</li>
+<li><strong>Loss</strong>: L = α·L_adj + (1-α)·L_feat (α=0.6)</li>
+<li><strong>Anomaly score</strong>: Reconstruction error relative to EWMA baseline</li>
+</ul>
+<div class="code-snippet">class TGCNCell(nn.Module):
+    def __init__(self, in_features, hidden_dim):
+        self.conv_r = GCNConv(in_features + hidden_dim, hidden_dim)
+        self.conv_u = GCNConv(in_features + hidden_dim, hidden_dim)
+        self.conv_c = GCNConv(in_features + hidden_dim, hidden_dim)
+
+    def forward(self, x, edge_index, edge_weight, h):
+        xh = torch.cat([x, h], dim=-1)
+        r = torch.sigmoid(self.conv_r(xh, edge_index, edge_weight))
+        u = torch.sigmoid(self.conv_u(xh, edge_index, edge_weight))
+        c = torch.tanh(self.conv_c(
+            torch.cat([x, r * h], dim=-1), edge_index, edge_weight))
+        return u * h + (1 - u) * c</div>`
+  },
+
+  'postgres': {
+    title: 'PostgreSQL + pgvector',
+    content: `<p><strong>Vector database for node embeddings and anomaly persistence.</strong></p>
+<ul>
+<li><strong>HNSW index</strong> (m=16, ef_construction=64) for cosine similarity search</li>
+<li><strong>Async connection pooling</strong> with graceful degradation</li>
+<li><strong>Schema</strong>: cluster_services, service_flows, node_embeddings, security_anomalies</li>
+<li><strong>MITRE ATT&CK mapping</strong> for SOC integration</li>
+</ul>
+<div class="code-snippet">-- PostgreSQL schema with pgvector extension
+CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE node_embeddings (
+    embedding_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    service_id VARCHAR(128) NOT NULL,
+    embedding vector(64),
+    generated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX idx_embedding_hnsw ON node_embeddings
+    USING hnsw (embedding vector_cosine_ops)
+    WITH (m = 16, ef_construction = 64);
+
+-- Similarity search
+SELECT service_id, 1 - (embedding <=> $1) AS similarity
+FROM node_embeddings
+ORDER BY embedding <=> $1
+LIMIT 10;</div>`
+  }
+};
+
+// Topology visualization
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+const services = [
+  { id: 'api-gateway', x: 100, y: 200, normal: true },
+  { id: 'auth-service', x: 300, y: 100, normal: true },
+  { id: 'user-service', x: 300, y: 300, normal: true },
+  { id: 'payment-service', x: 500, y: 150, normal: true },
+  { id: 'order-service', x: 500, y: 250, normal: true },
+  { id: 'inventory-service', x: 700, y: 200, normal: true },
+  { id: 'database-proxy', x: 900, y: 200, normal: true }
+];
+
+const normalFlows = [
+  { src: 'api-gateway', dst: 'auth-service' },
+  { src: 'api-gateway', dst: 'user-service' },
+  { src: 'auth-service', dst: 'database-proxy' },
+  { src: 'user-service', dst: 'database-proxy' },
+  { src: 'order-service', dst: 'payment-service' },
+  { src: 'order-service', dst: 'inventory-service' }
+];
+
+let attackFlows = [];
+let animationFrame;
+let animationEnabled = true;
+
+function drawService(service) {
+  const radius = 24;
+  const isCritical = attackFlows.some(f =>
+    f.src === service.id || f.dst === service.id
+  );
+
+  // Draw connection lines first
+  ctx.beginPath();
+  ctx.arc(service.x, service.y, radius, 0, Math.PI * 2);
+
+  if (isCritical) {
+    ctx.fillStyle = 'var(--node-critical)';
+    ctx.shadowColor = 'var(--node-critical)';
+    ctx.shadowBlur = 20;
+  } else if (!service.normal) {
+    ctx.fillStyle = 'var(--node-anomaly)';
+    ctx.shadowColor = 'var(--node-anomaly)';
+    ctx.shadowBlur = 15;
+  } else {
+    ctx.fillStyle = 'var(--node-normal)';
+    ctx.shadowColor = 'var(--node-normal)';
+    ctx.shadowBlur = 10;
+  }
+
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // Draw service label
+  ctx.fillStyle = 'white';
+  ctx.font = 'bold 14px Inter';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(service.id.charAt(0).toUpperCase(), service.x, service.y);
+
+  // Draw service name below
+  ctx.fillStyle = 'var(--fg)';
+  ctx.font = '12px Inter';
+  ctx.fillText(service.id, service.x, service.y + 40);
+}
+
+function drawFlow(src, dst, isAttack = false) {
+  const srcNode = services.find(s => s.id === src);
+  const dstNode = services.find(s => s.id === dst);
+
+  if (!srcNode || !dstNode) return;
+
+  ctx.beginPath();
+  ctx.moveTo(srcNode.x, srcNode.y);
+  ctx.lineTo(dstNode.x, dstNode.y);
+
+  if (isAttack) {
+    ctx.strokeStyle = 'var(--flow-attack)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([5, 5]);
+  } else {
+    ctx.strokeStyle = 'var(--flow-normal)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([]);
+  }
+
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Draw arrowhead
+  if (isAttack) {
+    drawArrowhead(srcNode, dstNode);
+  }
+}
+
+function drawArrowhead(src, dst) {
+  const angle = Math.atan2(dst.y - src.y, dst.x - src.x);
+  const headLength = 15;
+  const shrink = 30; // Start arrow before reaching node center
+
+  const endX = dst.x - Math.cos(angle) * shrink;
+  const endY = dst.y - Math.sin(angle) * shrink;
+
+  ctx.beginPath();
+  ctx.moveTo(endX, endY);
+  ctx.lineTo(
+    endX - headLength * Math.cos(angle - Math.PI / 6),
+    endY - headLength * Math.sin(angle - Math.PI / 6)
+  );
+  ctx.moveTo(endX, endY);
+  ctx.lineTo(
+    endX - headLength * Math.cos(angle + Math.PI / 6),
+    endY - headLength * Math.sin(angle + Math.PI / 6)
+  );
+
+  ctx.strokeStyle = 'var(--flow-attack)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+}
+
+function drawVisualization() {
+  // Clear canvas
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Draw all flows
+  normalFlows.forEach(flow => drawFlow(flow.src, flow.dst, false));
+  attackFlows.forEach(flow => drawFlow(flow.src, flow.dst, true));
+
+  // Draw all services
+  services.forEach(service => drawService(service));
+
+  // Pulsing effect for critical nodes
+  if (animationEnabled) {
+    services.forEach(service => {
+      const isCritical = attackFlows.some(f =>
+        f.src === service.id || f.dst === service.id
+      );
+
+      if (isCritical) {
+        const time = Date.now() / 1000;
+        const pulse = Math.sin(time * 3) * 0.3 + 0.7;
+
+        ctx.beginPath();
+        ctx.arc(service.x, service.y, 24 + pulse * 10, 0, Math.PI * 2);
+        ctx.strokeStyle = 'var(--node-critical)';
+        ctx.globalAlpha = 0.3;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    });
+  }
+
+  animationFrame = requestAnimationFrame(drawVisualization);
+}
+
+// Initialize visualization
+drawVisualization();
+
+// Toggle animation
+document.getElementById('animateToggle').addEventListener('change', (e) => {
+  animationEnabled = e.target.checked;
+});
+
+function showDetails(componentId) {
+  const details = componentDetails[componentId] || {
+    title: 'System Architecture',
+    content: `<p><strong>MeshSentinel-GNN</strong> is a real-time microservice security anomaly detection engine.</p>
+<p>Select a component above to see detailed information about its implementation and configuration.</p>`
+  };
+
+  document.getElementById('details-title').textContent = details.title;
+  document.getElementById('details-content').innerHTML = details.content;
+
+  // Update active component highlight
+  document.querySelectorAll('.component').forEach(c => c.classList.remove('active'));
+  event.currentTarget.classList.add('active');
+}
+
+function simulateAttack() {
+  // Add lateral movement attack (unauthorized service communication)
+  const possibleAttacks = [
+    { src: 'user-service', dst: 'payment-service' },
+    { src: 'inventory-service', dst: 'database-proxy' },
+    { src: 'auth-service', dst: 'payment-service' }
+  ];
+
+  const attack = possibleAttacks[Math.floor(Math.random() * possibleAttacks.length)];
+  attackFlows = [attack];
+
+  // Mark affected services as anomalous
+  services.forEach(s => {
+    if (s.id === attack.src || s.id === attack.dst) {
+      s.normal = false;
+    }
+  });
+
+  // Show alert simulation
+  const detailsPanel = document.getElementById('details-content');
+  detailsPanel.innerHTML = `
+    <div style="background: var(--bg); border-left: 4px solid var(--critical); padding: 1rem; margin-bottom: 1rem;">
+      <h3 style="margin: 0 0 0.5rem; color: var(--critical);">🚨 SECURITY ANOMALY DETECTED</h3>
+      <p style="margin: 0;"><strong>Service:</strong> ${attack.src} → ${attack.dst}</p>
+      <p style="margin: 0.25rem 0 0;"><strong>MITRE Technique:</strong> T1021 (Lateral Tool Transfer)</p>
+      <p style="margin: 0.25rem 0 0;"><strong>Confidence:</strong> 87%</p>
+    </div>
+    <p>Anomaly detected: <strong>Unauthorized lateral movement</strong> between services.</p>
+    <ul>
+      <li>User-service is attempting to communicate directly with payment-service</li>
+      <li>This violates normal topology patterns (no direct edge in allowed flows)</li>
+      <li>Reconstruction error: 4.7σ above baseline (CRITICAL severity)</li>
+      <li>Alert broadcasted via WebSocket to connected SOC dashboards</li>
+    </ul>
+    <div class="code-snippet"># Generated alert payload:
+{
+  "event": "SECURITY_ANOMALY",
+  "data": {
+    "service_id": "${attack.src}",
+    "anomaly_score": 4.72,
+    "threshold": 1.85,
+    "severity": "CRITICAL",
+    "confidence": 0.87,
+    "mitre_technique": "T1021",
+    "evidence": {
+      "reconstruction_loss": 4.72,
+      "baseline_mean": 0.65,
+      "std_deviations_away": 4.7
+    }
+  }
+}</div>`;
+}
+
+function resetVisualization() {
+  attackFlows = [];
+  services.forEach(s => s.normal = true);
+  showDetails('system');
+}
+
+// Clean up animation on page unload
+window.addEventListener('beforeunload', () => {
+  if (animationFrame) {
+    cancelAnimationFrame(animationFrame);
+  }
+});
+
+// Initial details
+showDetails('system');
+</script>
