@@ -1,169 +1,147 @@
 # MeshSentinel-GNN
 
-A real-time microservice security and cryptographic anomaly detection engine that operates at the Linux kernel boundary using eBPF, analyzing inter-service communications through Graph Neural Networks.
+A prototype security monitor for microservices. It models service-to-service traffic as a
+time-decayed graph, scores each service with a graph neural network (T-GCN autoencoder), and
+is designed to raise alerts when a service behaves unusually, for example during lateral movement.
 
-## Overview
+> **Status: alpha.** The pipeline, API and storage run end to end on simulated traffic, but the
+> model is untrained and **does not yet detect attacks**. Traffic comes from a built-in
+> simulator, not from the kernel. See [Results](#results) and [Known issues](#known-issues).
 
-MeshSentinel-GNN provides autonomous zero-trust observability and threat detection for cloud-native microservice fabrics (Kubernetes, Istio, Linkerd, Nomad). It combines:
+## What it does
 
-- **eBPF Kernel Telemetry**: Direct socket-level interception without sidecar overhead
-- **TLS Fingerprinting**: JA3/JA4 analysis for detecting covert C2 tunnels
-- **Dynamic Topology Graphs**: Time-decayed edge weights for realistic service relationships
-- **Temporal GNN Autoencoder**: Anomaly detection via reconstruction error analysis
-- **Vector Search**: PostgreSQL + pgvector for behavior clustering and drift detection
+| Component | Purpose | State |
+|-----------|---------|-------|
+| Traffic simulator (`ebpf/driver.py`) | Generates flows between 7 example services, about 5% of them attacks | Works |
+| eBPF probe (`ebpf/sock_ops.bpf.c`) | Capture TCP flows in the Linux kernel | Source only: no loader, not compiled or tested |
+| Topology graph (`graph_engine/`) | Time-decayed service graph, centrality and risk scores | Works |
+| T-GCN autoencoder (`gnn_model/`) | Reconstruct the graph and score each service by its error | Runs; untrained |
+| Alerting (`gnn_model/anomaly_detector.py`) | Alert when a score exceeds mean + k × standard deviation | Runs, but does not tell attacks from normal traffic |
+| TLS fingerprinting (`crypto_auditor/ja3_parser.py`) | JA3 and JA4-style hashes from a TLS ClientHello | Works standalone; not used by the pipeline |
+| Payload scanner (`crypto_auditor/owasp_scanner.py`) | Find SQL/command injection, path traversal and leaked secrets | Works standalone, with some false positives; not used by the pipeline |
+| Storage (`storage/`) | PostgreSQL + pgvector for alerts and embeddings | Works |
+| API (`api/`) | FastAPI REST and WebSocket endpoints | Works |
 
-## Architecture
+## How it works
 
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│                         LINUX KERNEL SPACE                          │
-│  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────────┐ │
-│  │ BPF SOCK_OPS    │  │ kprobe/connect  │  │ XDP/TC Packet Tap   │ │
-│  └────────┬────────┘  └────────┬────────┘  └──────────┬──────────┘ │
-│           └────────────────────┼───────────────────────┘           │
-│                                ▼                                    │
-│              ┌─────────────────────────────────┐                    │
-│              │  Lockless BPF Ring Buffer (16MB)│                    │
-│              └─────────────────────────────────┘                    │
-└─────────────────────────────────────────────────────────────────────┘
-                                 │
-                                 ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│                      USERSPACE INGESTION                            │
-│  ┌──────────────┐  ┌──────────────────┐  ┌───────────────────────┐ │
-│  │ libbpf Event │  │ JA3/JA4 Parser   │  │ OWASP Payload Scanner │ │
-│  └──────────────┘  └──────────────────┘  └───────────────────────┘ │
-└─────────────────────────────────────────────────────────────────────┘
-                                 │
-                                 ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│                    GRAPH & ML ENGINE                                │
-│  ┌────────────────────────┐  ┌────────────────────────────────────┐ │
-│  │ Dynamic Topology Graph │  │ T-GCN Spatial-Temporal Autoencoder │ │
-│  └────────────────────────┘  └────────────────────────────────────┘ │
-└─────────────────────────────────────────────────────────────────────┘
-                                 │
-                                 ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│                   STORAGE & API LAYER                               │
-│  ┌──────────────────────┐  ┌──────────────────────────────────────┐ │
-│  │ PostgreSQL + pgvector│  │ FastAPI + WebSockets                 │ │
-│  └──────────────────────┘  └──────────────────────────────────────┘ │
-└─────────────────────────────────────────────────────────────────────┘
+Simulated flow events
+        │  IP address → service name
+        ▼
+Time-decayed topology graph
+        │  every 5 s: 16 features per service
+        ▼
+T-GCN autoencoder (last 10 snapshots)
+        │  reconstruction error per service
+        ▼
+Threshold: mean + 3 × standard deviation
+        │
+        ├──► PostgreSQL + pgvector (optional)
+        └──► WebSocket alerts
 ```
 
-## Quick Start
+1. **Collect.** Each event holds source and destination IPs, ports and byte counts.
+2. **Build the graph.** Services are nodes and traffic is edges. Older traffic counts for less,
+   with a default half-life of 300 seconds:
 
-### Prerequisites
+   ```
+   W_ij(t) = Σ e^(-λ(t - t_k)) · log(1 + bytes_k),   λ = ln(2) / half-life
+   ```
 
-- Linux Kernel 5.8+ with BPF support
-- Python 3.11+
-- PostgreSQL 16 with pgvector extension
-- clang >= 14.0, llvm >= 14.0
+3. **Rank risk.** `risk = 0.5 × betweenness + 0.3 × PageRank + 0.2 × in-degree`.
+4. **Score.** The model encodes recent snapshots, then reconstructs the graph and its features:
+   `score = 0.6 × adjacency error + 0.4 × feature error`.
+5. **Alert.** After 20 warm-up rounds, scores above the running threshold become alerts. Every
+   alert carries the same fixed MITRE ATT&CK label (T1021 / T1080).
 
-### Installation
+## Getting started
+
+Requires Python 3.11+. PostgreSQL with the pgvector and `uuid-ossp` extensions is optional.
 
 ```bash
-# Clone the repository
-git clone https://github.com/yourorg/meshsentinel.git
-cd meshsentinel
-
-# Create virtual environment
+git clone https://github.com/Ariba001/KernelSentinel.git
+cd KernelSentinel
 python -m venv .venv
 source .venv/bin/activate
 
-# Install dependencies
 pip install -e ".[dev]"
-
-# Set up database
-psql -c "CREATE EXTENSION IF NOT EXISTS vector;"
-psql -f storage/schema.sql
-
-# Run the service
-meshsentinel start
+python validate.py
+meshsentinel serve
 ```
 
-### Configuration
+Then open <http://localhost:8000/docs>. PyTorch is held below 2.9: 2.8.0 is the
+tested version, and 2.16.0 fails to import with torch-geometric 2.8.1.
 
-Create a `.env` file:
+| Command | Description |
+|---------|-------------|
+| `meshsentinel api-only` | API server without the pipeline (the graph stays empty) |
+| `meshsentinel serve` | API and detection pipeline |
+| `meshsentinel init-db` | Create the database tables |
+| `meshsentinel version` | Print the version |
 
-```env
-DATABASE_URL=postgresql://user:pass@localhost:5432/meshsentinel
-BPF_RING_BUFFER_SIZE_MB=16
-GRAPH_HALF_LIFE_SECONDS=300
-TGcn_LATENT_DIM=64
-ANOMALY_THRESHOLD_K=3.0
-```
+To configure it, run `cp .env.example .env` and edit the values. The server listens on all
+interfaces without authentication by default; set `API_HOST=127.0.0.1` for local use.
 
-## Components
-
-### 1. eBPF Telemetry Engine
-
-Kernel-space probes capture socket events with minimal overhead:
-
-- TCP handshake timing and SRTT
-- Process-to-socket correlation via cgroup
-- Zero-copy ring buffer transfer to userspace
-
-### 2. TLS Fingerprinting
-
-JA3/JA4 hash computation for detecting:
-
-- Unauthorized C2 tunnels (Cobalt Strike, Chisel)
-- Cipher suite anomalies
-- ALPN mismatch attacks
-
-### 3. Dynamic Topology Engine
-
-Exponential time-decay for realistic service relationships:
-
-```
-W_ij(t) = Σ e^(-λ(t-t_k)) · log(1 + bytes_k)
-```
-
-### 4. T-GCN Autoencoder
-
-Spatial-temporal graph neural network for anomaly detection:
-
-- GCN layers for spatial message passing
-- GRU cells for temporal state tracking
-- Reconstruction loss for anomaly scoring
-
-### 5. Vector Storage
-
-PostgreSQL + pgvector for:
-
-- 64-dimensional node embeddings
-- HNSW indexing for similarity search
-- Historical behavior drift detection
-
-## API Endpoints
+## API
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
-| `/healthz` | GET | Health check |
-| `/api/v1/topology` | GET | Current service topology |
-| `/api/v1/anomalies` | GET | List detected anomalies |
-| `/api/v1/embeddings/search` | POST | Vector similarity search |
-| `/ws/telemetry` | WebSocket | Real-time topology feed |
-| `/ws/alerts` | WebSocket | Security alerts |
+| `/healthz`, `/readyz` | GET | Health and readiness |
+| `/api/v1/topology` | GET | Current service graph |
+| `/api/v1/topology/centrality` | GET | Services ranked by risk |
+| `/api/v1/anomalies` | GET | Stored alerts (needs the database) |
+| `/api/v1/anomalies/trigger` | POST | Send a test alert |
+| `/api/v1/embeddings/search` | POST | Similarity search (needs the database) |
+| `/api/v1/ws/alerts`, `/api/v1/ws/topology` | WebSocket | Live alerts (both currently carry the same messages) |
+
+## Results
+
+Tested on 28 December 2026 on Linux with Python 3.12, torch 2.8.0 (CPU) and torch-geometric 2.8.1.
+
+| Check | Result |
+|-------|--------|
+| Module imports (`validate.py`) | 10 of 10 pass |
+| Unit and pipeline tests | 35 of 35 pass |
+| `meshsentinel serve` | Runs and shuts down cleanly, with or without a database |
+| REST and WebSocket endpoints | Work |
+| Database | Services, embeddings and alerts are saved |
+| Attack detection | **No better than chance** |
+
+The database was tested on an embedded PostgreSQL without `uuid-ossp`, using the built-in
+`gen_random_uuid()` in its place.
+
+**Detection experiment.** Six random seeds, 370 scoring windows each after warm-up, with 5% of
+simulated events being attacks:
+
+| Scoring interval | Attack windows alerted | Clean windows alerted |
+|------------------|------------------------|-----------------------|
+| 5 s (default) | 0 of 1,614 | 0 of 606 |
+| 0.6 s | 6 of 309 (1.9%) | 19 of 1,911 (1.0%) |
+
+With attacks switched off, 1.4% of windows still raised an alert at the 0.6 s interval. Alerts
+should not be relied on until the model is trained.
+
+## Known issues
+
+1. The model is never trained, and its features are not normalised. With only 7 services,
+   a 3-standard-deviation threshold is also very hard for one service to exceed.
+2. The byte-total features are never filled in, so they are always zero.
+3. The eBPF probe has no userspace loader, so real traffic cannot be captured.
+4. The pipeline does not use the TLS fingerprinter or payload scanner.
+5. `/api/v1/ws/topology` sends alerts, not topology updates.
+6. The JA4-style hash is not standard JA4, and it reports TLS 1.3 clients as TLS 1.2.
+7. The SQL injection rule flags any text containing `#` or `--`.
 
 ## Development
 
 ```bash
-# Run tests
 pytest
-
-# Type checking
-mypy src/
-
-# Linting
 ruff check src/
-
-# Format code
-black src/ && isort src/
+mypy src/
 ```
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the full target design, parts of which are not implemented.
 
 ## License
 
-Apache-2.0
+Apache-2.0, as declared in `pyproject.toml`.

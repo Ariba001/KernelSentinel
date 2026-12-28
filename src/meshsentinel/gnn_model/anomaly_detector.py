@@ -112,6 +112,7 @@ class OnlineAnomalyDetector:
 
         # Only emit alerts after warmup phase
         if self.sample_count >= self.min_baseline_samples:
+            res.is_anomaly = res.anomaly_scores > threshold
             for idx, score_val in enumerate(scores_cpu):
                 score = float(score_val.item())
                 if score > threshold:

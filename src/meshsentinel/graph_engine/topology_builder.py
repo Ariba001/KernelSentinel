@@ -93,8 +93,8 @@ class DynamicTopologyGraph:
 
     def record_flow(
         self,
-        src: str,
-        dst: str,
+        src_service: str,
+        dst_service: str,
         bytes_transferred: float,
         timestamp: float | None = None,
         is_tls_tunnel: bool = False,
@@ -105,12 +105,12 @@ class DynamicTopologyGraph:
             timestamp = time.time()
 
         # Auto-register nodes if not yet registered
-        if not self.graph.has_node(src):
-            self.register_service(src)
-        if not self.graph.has_node(dst):
-            self.register_service(dst)
+        if not self.graph.has_node(src_service):
+            self.register_service(src_service)
+        if not self.graph.has_node(dst_service):
+            self.register_service(dst_service)
 
-        edge = (src, dst)
+        edge = (src_service, dst_service)
         if edge not in self.edge_interactions:
             self.edge_interactions[edge] = []
 
@@ -118,10 +118,10 @@ class DynamicTopologyGraph:
             (timestamp, bytes_transferred, is_tls_tunnel, has_violation)
         )
 
-        if not self.graph.has_edge(src, dst):
+        if not self.graph.has_edge(src_service, dst_service):
             self.graph.add_edge(
-                src,
-                dst,
+                src_service,
+                dst_service,
                 weight=1.0,
                 count=1,
                 last_seen=timestamp,

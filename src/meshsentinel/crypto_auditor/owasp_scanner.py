@@ -55,7 +55,7 @@ class OWASPPayloadAuditor:
     ]
 
     COMMAND_INJECTION_PATTERNS = [
-        re.compile(r"[;&|`]\s*(cat|ls|whoami|id|pwd|uname|nc|bash|sh|curl|wget)\b"),
+        re.compile(r"[;&|`]\s*(cat|ls|whoami|id|pwd|uname|nc|bash|sh|curl|wget|rm)\b"),
         re.compile(r"\$\([^\)]+\)"),
         re.compile(r"`[^`]+`"),
         re.compile(r";\s*(\/bin\/|\/usr\/bin\/)"),

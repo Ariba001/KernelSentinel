@@ -39,7 +39,7 @@ async def list_anomalies(
     """List detected anomalies, filtered by service, severity, or status."""
     db = getattr(request.app.state, "db", None)
     if not db or not db.pool:
-        return {"anomalies": [], "message": "Database not connected"}
+        return {"count": 0, "anomalies": [], "message": "Database not connected"}
 
     conditions = ["status = $1"]
     params: list[Any] = [status]
@@ -114,7 +114,7 @@ async def search_embeddings(search: EmbeddingSearchRequest, request: Request):
     """Perform cosine similarity search over node embeddings via pgvector HNSW index."""
     db = getattr(request.app.state, "db", None)
     if not db or not db.pool:
-        return {"results": [], "message": "Database not connected"}
+        return {"count": 0, "results": [], "message": "Database not connected"}
 
     results = await db.search_similar_embeddings(
         query_embedding=search.embedding,
@@ -125,9 +125,9 @@ async def search_embeddings(search: EmbeddingSearchRequest, request: Request):
 
 
 @router.websocket("/ws/alerts")
-async def websocket_alerts(websocket: WebSocket, request: Request):
+async def websocket_alerts(websocket: WebSocket):
     """WebSocket endpoint for real-time security alerts (SOC Notification Feed)."""
-    ws_hub = request.app.state.ws_hub
+    ws_hub = websocket.app.state.ws_hub
     accepted = await ws_hub.connect(websocket)
     if not accepted:
         return

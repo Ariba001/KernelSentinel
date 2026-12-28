@@ -91,6 +91,8 @@ def test_centrality_computation(topology):
         svc_id = f"spoke-{i}"
         topology.register_service(svc_id, "default", f"10.0.1.{i+2}", f"/cgroup/{i+2}")
         topology.record_flow(svc_id, "hub", 1000, time.time())
+    # Betweenness needs paths that pass through the hub, not just end there
+    topology.record_flow("hub", "database", 1000, time.time())
 
     topology.update_decayed_weights(time.time())
     scores = topology.compute_vulnerability_scores()

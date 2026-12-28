@@ -4,6 +4,7 @@ Provides CLI commands for running the detection engine, API server, and utilitie
 """
 
 import asyncio
+import contextlib
 import sys
 from pathlib import Path
 
@@ -59,11 +60,6 @@ async def _run_combined_server() -> None:
     )
     server = uvicorn.Server(config)
 
-    # We need to manually trigger lifespan to access app.state
-    # So we'll launch server in background and pipeline in foreground
-    async def run_server() -> None:
-        await server.serve()
-
     async def run_pipeline() -> None:
         # Wait for FastAPI to initialize (lifespan context)
         await asyncio.sleep(2.0)
@@ -85,14 +81,19 @@ async def _run_combined_server() -> None:
         )
         await pipeline.run()
 
-    # Run both concurrently
+    # Run both concurrently; when either one ends, stop the other
+    pipeline_task = asyncio.create_task(run_pipeline())
+
+    def stop_server(_: asyncio.Task) -> None:
+        server.should_exit = True
+
+    pipeline_task.add_done_callback(stop_server)
     try:
-        await asyncio.gather(
-            run_server(),
-            run_pipeline(),
-        )
-    except KeyboardInterrupt:
-        logger.info("Shutdown signal received")
+        await server.serve()
+    finally:
+        pipeline_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await pipeline_task
 
 
 def cmd_serve() -> None:
@@ -139,6 +140,9 @@ def cmd_init_db() -> None:
         db = DatabaseRepository(str(settings.database_url))
         try:
             await db.connect()
+            if not db.pool:
+                print("❌ Could not connect to PostgreSQL. Check DATABASE_URL.")
+                sys.exit(1)
             await db.init_schema(schema_path)
             print(f"✅ Database schema initialized from {schema_path}")
         except Exception as exc:
