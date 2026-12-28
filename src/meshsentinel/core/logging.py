@@ -45,9 +45,6 @@ def configure_logging(log_level: str = "INFO", json_format: bool = False) -> Non
         renderer = structlog.processors.JSONRenderer()
     else:
         # Console output for development
-        shared_processors.extend([
-            structlog.dev.ConsoleRenderer(colors=True),
-        ])
         renderer = structlog.dev.ConsoleRenderer(colors=True)
 
     # Configure structlog
@@ -62,7 +59,7 @@ def configure_logging(log_level: str = "INFO", json_format: bool = False) -> Non
 
     # Configure standard library logging
     formatter = structlog.stdlib.ProcessorFormatter(
-        foreign_pre_chain=shared_processors[:-1],  # Exclude the last console renderer
+        foreign_pre_chain=shared_processors,
         processors=[
             structlog.stdlib.ProcessorFormatter.remove_processors_meta,
             drop_color_message_key,
@@ -75,6 +72,10 @@ def configure_logging(log_level: str = "INFO", json_format: bool = False) -> Non
 
     # Set up root logger
     root_logger = logging.getLogger()
+    # Replace our handler if already configured, so repeated calls don't duplicate lines
+    for existing in list(root_logger.handlers):
+        if isinstance(existing.formatter, structlog.stdlib.ProcessorFormatter):
+            root_logger.removeHandler(existing)
     root_logger.addHandler(handler)
     root_logger.setLevel(getattr(logging, log_level.upper()))
 

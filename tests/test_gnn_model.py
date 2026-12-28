@@ -102,6 +102,7 @@ def test_dynamic_threshold_scaling(detector):
 
 def test_alert_generation(detector):
     """Test that alerts are generated for anomalous nodes."""
+    torch.manual_seed(0)
     batch_size = 1
     seq_len = 5
     num_nodes = 10
@@ -136,8 +137,8 @@ def test_alert_generation(detector):
         alpha=0.6,
     )
 
-    # Should generate at least one alert
-    assert len(alerts) >= 0  # May or may not trigger depending on random seed
+    assert len(alerts) > 0
+    assert int(result.is_anomaly.sum()) == len(alerts)
 
 
 def test_no_alerts_during_warmup(detector):

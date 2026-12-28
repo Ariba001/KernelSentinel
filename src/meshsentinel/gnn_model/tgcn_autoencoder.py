@@ -153,9 +153,18 @@ class TGCNAutoencoder(nn.Module):
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Full forward pass: Encode -> Decode Adjacency & Features.
 
+        x_seq is [seq_len, num_nodes, in_features], or the same with a leading batch
+        dimension, in which case every output also has a leading batch dimension.
+        All sequences in a batch share the same graph.
+
         Returns:
             Tuple of (latent Z, reconstructed A_hat, reconstructed X_hat)
         """
+        if x_seq.dim() == 4:
+            outputs = [self.forward(seq, edge_index, edge_weight) for seq in x_seq]
+            z, adj_hat, feat_hat = (torch.stack(parts) for parts in zip(*outputs, strict=True))
+            return z, adj_hat, feat_hat
+
         z = self.encode(x_seq, edge_index, edge_weight)
         adj_hat = self.decode_adjacency(z)
         feat_hat = self.decode_features(z)
@@ -173,7 +182,14 @@ class TGCNAutoencoder(nn.Module):
         """Compute per-node anomaly scores via weighted reconstruction loss.
 
         Loss = alpha * Adj_MSE + (1 - alpha) * Feat_MSE
+
+        x_seq may carry a leading batch dimension of size 1.
         """
+        if x_seq.dim() == 4:
+            if x_seq.shape[0] != 1:
+                raise ValueError(f"Expected a batch of one graph sequence, got {x_seq.shape[0]}")
+            x_seq = x_seq[0]
+
         z, adj_hat, feat_hat = self.forward(x_seq, edge_index, edge_weight)
 
         # Structural Adjacency Reconstruction Loss (per node)

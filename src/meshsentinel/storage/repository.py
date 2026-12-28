@@ -75,6 +75,14 @@ class DatabaseRepository:
         async with self.pool.acquire() as conn:
             await conn.execute(query, service_id, namespace, pod_ip, risk_score)
 
+    @staticmethod
+    async def _ensure_service(conn: Any, service_id: str) -> None:
+        """Create a minimal service row if missing, to satisfy foreign keys."""
+        await conn.execute(
+            "INSERT INTO cluster_services (service_id) VALUES ($1) ON CONFLICT DO NOTHING;",
+            service_id,
+        )
+
     async def record_embedding(
         self,
         service_id: str,
@@ -93,6 +101,7 @@ class DatabaseRepository:
         VALUES ($1, $2::vector, $3, $4);
         """
         async with self.pool.acquire() as conn:
+            await self._ensure_service(conn, service_id)
             await conn.execute(
                 query, service_id, vec_str, reconstruction_loss, is_anomaly
             )
@@ -145,6 +154,7 @@ class DatabaseRepository:
         RETURNING anomaly_id::text;
         """
         async with self.pool.acquire() as conn:
+            await self._ensure_service(conn, service_id)
             anomaly_id = await conn.fetchval(
                 query,
                 service_id,

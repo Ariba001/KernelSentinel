@@ -1,5 +1,8 @@
 """Test suite for JA4 fingerprinting and OWASP payload auditing."""
 
+import base64
+import hashlib
+
 import pytest
 
 from meshsentinel.crypto_auditor import JA4Fingerprinter, OWASPPayloadAuditor
@@ -26,7 +29,7 @@ def test_ja4_fingerprinter_detects_known_malicious_hash(fingerprinter):
     # Check if it's in the known malicious set
     assert malicious_ja3 in fingerprinter.KNOWN_MALICIOUS_JA3
     threat = fingerprinter.KNOWN_MALICIOUS_JA3[malicious_ja3]
-    assert "Cobalt Strike" in threat
+    assert "Cobalt Strike" in threat["name"]
 
 
 def test_ja4_grease_filtering(fingerprinter):
@@ -64,7 +67,7 @@ def test_sql_injection_detection(auditor):
 
     assert result.has_injection
     assert len(result.violations) > 0
-    assert any(v.owasp_category == "A03:2021" for v in result.violations)
+    assert any(v.violation_type == "SQL_INJECTION" for v in result.violations)
 
 
 def test_command_injection_detection(auditor):
@@ -111,7 +114,7 @@ def test_sensitive_data_detection(auditor):
 
     assert result.has_sensitive_data
     assert any(
-        v.violation_type == "SENSITIVE_DATA_EXPOSURE"
+        v.violation_type == "SENSITIVE_DATA_CREDIT_CARD"
         for v in result.violations
     )
 
@@ -119,7 +122,10 @@ def test_sensitive_data_detection(auditor):
 def test_high_entropy_detection(auditor):
     """Test that encrypted/base64 payloads are flagged as high entropy."""
     # Base64-encoded random data (simulating encrypted C2 traffic)
-    encrypted_payload = b"U2FsdGVkX1+vupppZksvRf5pq5g5XjFRlipRkwB0K1Y="
+    # Must be long enough: n bytes can carry at most log2(n) bits of entropy per byte
+    encrypted_payload = base64.b64encode(
+        b"".join(hashlib.sha256(bytes([i])).digest() for i in range(16))
+    )
     result = auditor.audit_payload(
         payload=encrypted_payload,
         content_type="application/octet-stream",

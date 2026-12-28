@@ -38,7 +38,8 @@ async def lifespan(app: FastAPI):
     db = DatabaseRepository(str(settings.database_url))
     try:
         await db.connect()
-        app.state.db = db
+        # connect() leaves the pool unset when PostgreSQL is unreachable
+        app.state.db = db if db.pool else None
     except Exception as e:
         logger.warning("Database not available (running in memory-only mode)", error=str(e))
         app.state.db = None

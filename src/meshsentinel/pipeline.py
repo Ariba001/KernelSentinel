@@ -251,6 +251,22 @@ class MeshSentinelPipeline:
                 cgroup_path=f"/sys/fs/cgroup/{svc['cgroup']}",
             )
 
+    async def _persist_services(self) -> None:
+        """Store the known services so alerts and embeddings can reference them."""
+        if not self.db or not self.db.pool:
+            return
+        for record in self._resolver.all_records():
+            try:
+                await self.db.upsert_service(
+                    service_id=record.service_id,
+                    namespace=record.namespace,
+                    pod_ip=record.ip,
+                )
+            except Exception as exc:
+                logger.error(
+                    "Failed to persist service", service_id=record.service_id, error=str(exc)
+                )
+
     def _ingest_event(self, event: KernelFlowEvent) -> FlowEvent:
         """Translate a raw kernel event into a graph FlowEvent."""
         src_id = self._resolver.resolve(event.src_ip)
@@ -368,9 +384,11 @@ class MeshSentinelPipeline:
                 await self.db.record_embedding(
                     service_id=node_id,
                     embedding=emb_vec,
+                    reconstruction_loss=float(result.anomaly_scores[i]),
+                    is_anomaly=bool(result.is_anomaly[i]),
                 )
             except Exception as exc:
-                logger.debug("Embedding persist skipped", service_id=node_id, error=str(exc))
+                logger.warning("Failed to persist embedding", service_id=node_id, error=str(exc))
 
     # -----------------------------------------------------------------
     # Public control
@@ -380,6 +398,7 @@ class MeshSentinelPipeline:
         """Start the pipeline. Blocks until stopped."""
         self._running = True
         self._register_simulator_services()
+        await self._persist_services()
         logger.info(
             "MeshSentinel pipeline started",
             services=len(self._simulator.services),

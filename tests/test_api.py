@@ -4,13 +4,19 @@ import pytest
 from fastapi.testclient import TestClient
 
 from meshsentinel.api.app import create_app
+from meshsentinel.core.config import get_settings
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
     """Create a test client for the FastAPI application."""
-    app = create_app()
-    return TestClient(app)
+    # Never touch a real database from the tests
+    monkeypatch.setenv("DATABASE_URL", "postgresql://test:test@127.0.0.1:1/test")
+    get_settings.cache_clear()
+    # The context manager runs the lifespan, which initialises app.state
+    with TestClient(create_app()) as test_client:
+        yield test_client
+    get_settings.cache_clear()
 
 
 def test_health_check(client):
@@ -119,6 +125,32 @@ def test_openapi_docs(client):
 
 def test_cors_headers(client):
     """Test that CORS headers are present."""
-    response = client.options("/api/v1/topology")
-    # CORS middleware should add access-control headers
+    response = client.options(
+        "/api/v1/topology",
+        headers={"Origin": "http://example.com", "Access-Control-Request-Method": "GET"},
+    )
     assert response.status_code == 200
+    assert "access-control-allow-origin" in response.headers
+
+
+def test_ready_without_database(client):
+    """Memory-only mode counts as ready."""
+    assert client.get("/readyz").json() == {"ready": True, "database_connected": False}
+
+
+@pytest.mark.parametrize("path", ["/api/v1/ws/alerts", "/api/v1/ws/topology"])
+def test_websocket_receives_alert(client, path):
+    """WebSocket clients receive broadcast alerts."""
+    alert = {
+        "service_id": "svc",
+        "anomaly_type": "MANUAL_TEST",
+        "mitre_technique": "T1021",
+        "severity": "LOW",
+        "confidence": 0.5,
+    }
+    with client.websocket_connect(path) as ws:
+        response = client.post("/api/v1/anomalies/trigger", json=alert)
+        assert response.json()["ws_delivered_to"] == 1
+        message = ws.receive_json()
+    assert message["event"] == "SECURITY_ANOMALY"
+    assert message["data"]["service_id"] == "svc"

@@ -102,9 +102,9 @@ async def get_centrality_scores(request: Request):
 
 
 @router.websocket("/ws/topology")
-async def websocket_topology(websocket: WebSocket, request: Request):
+async def websocket_topology(websocket: WebSocket):
     """WebSocket endpoint for real-time topology graph updates (D3.js feed)."""
-    ws_hub = request.app.state.ws_hub
+    ws_hub = websocket.app.state.ws_hub
     accepted = await ws_hub.connect(websocket)
     if not accepted:
         return
